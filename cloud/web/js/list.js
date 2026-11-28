@@ -8,7 +8,7 @@ let reorderMode = false;
 
 export function columnCount(width) {
   const cell = width < 600 ? 36 : 44;
-  const nameMin = width < 600 ? 112 : 240;
+  const nameMin = width < 600 ? 140 : 240; // 6 days at 390px, 7 at 412px
   return Math.max(3, Math.min(21, Math.floor((width - nameMin - 16) / cell)));
 }
 

@@ -104,7 +104,10 @@ function chartFrame({ points, colW, height, yTicks, yFmt, drawPlot, tooltip, ari
   const top = 12;
   const bottom = 34;
   const plotH = height - top - bottom;
-  const width = Math.max(points.length * colW, 1);
+  // At least as wide as the card, data right-aligned (newest at the right edge, like Loop).
+  const minW = Math.max(200, Math.min(document.documentElement.clientWidth, 900) - 96);
+  const width = Math.max(points.length * colW, minW);
+  const ox = width - points.length * colW;
   const svg = s('svg', { width, height, class: 'plot', role: 'img', 'aria-label': ariaLabel });
   for (const tk of yTicks) {
     const y = top + plotH * (1 - tk.frac);
@@ -114,11 +117,11 @@ function chartFrame({ points, colW, height, yTicks, yFmt, drawPlot, tooltip, ari
   points.forEach((p, i) => {
     const [l1, l2] = p.labels || bucketLabel(p.date, p.bucket, prev);
     prev = p.date;
-    const x = i * colW + colW / 2;
+    const x = ox + i * colW + colW / 2;
     if (l2) svg.append(s('text', { x, y: height - bottom + 15, class: 'axis-text', 'text-anchor': 'middle' }, l2));
     if (l1) svg.append(s('text', { x, y: height - bottom + 29, class: 'axis-text strong', 'text-anchor': 'middle' }, l1));
   });
-  drawPlot(svg, { top, plotH, colW });
+  drawPlot(svg, { top, plotH, colW, ox });
   const cross = s('line', { y1: top, y2: top + plotH, stroke: MEDIUM, 'stroke-width': 1, class: 'crosshair', visibility: 'hidden' });
   svg.append(cross);
 
@@ -135,8 +138,9 @@ function chartFrame({ points, colW, height, yTicks, yFmt, drawPlot, tooltip, ari
 
   const show = (clientX) => {
     const r = svg.getBoundingClientRect();
-    const i = Math.max(0, Math.min(points.length - 1, Math.floor((clientX - r.left) / colW)));
-    const x = i * colW + colW / 2;
+    if (!points.length) return;
+    const i = Math.max(0, Math.min(points.length - 1, Math.floor((clientX - r.left - ox) / colW)));
+    const x = ox + i * colW + colW / 2;
     cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
     const [value, label] = tooltip(points[i]);
     tip.replaceChildren(h('strong', { text: value }), h('span', { text: label }));
@@ -167,8 +171,8 @@ function scoreCard(m, rerender) {
   const chart = chartFrame({
     points, colW, height: 220, yTicks: ticks, yFmt: fmtPercent, ariaLabel: `成绩图，${points.length} 个点`,
     tooltip: (p) => [fmtPercent(p.value), bucketName(p.date, bucket)],
-    drawPlot: (svg, { top, plotH }) => {
-      const xy = points.map((p, i) => [i * colW + colW / 2, top + plotH * (1 - p.value)]);
+    drawPlot: (svg, { top, plotH, ox }) => {
+      const xy = points.map((p, i) => [ox + i * colW + colW / 2, top + plotH * (1 - p.value)]);
       if (xy.length > 1) {
         const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
         svg.append(s('path', { d: `${line}L${xy[xy.length - 1][0]},${top + plotH}L${xy[0][0]},${top + plotH}Z`, fill: color, 'fill-opacity': 0.1 }));
@@ -207,12 +211,12 @@ function barCard(m, rerender) {
   const chart = chartFrame({
     points, colW, height: 220, yTicks: ticks, yFmt: (v) => fmtNumber(v), ariaLabel: `历史柱状图，${points.length} 根柱子`,
     tooltip: (p) => [`${fmtNumber(p.value)}${unit}`, bucketName(p.date, bucket)],
-    drawPlot: (svg, { top, plotH }) => {
+    drawPlot: (svg, { top, plotH, ox }) => {
       const bw = Math.min(18, colW - 8);
       points.forEach((p, i) => {
         if (p.value <= 0) return;
         const hgt = Math.max(1, plotH * (p.value / max));
-        const x = i * colW + (colW - bw) / 2;
+        const x = ox + i * colW + (colW - bw) / 2;
         const y = top + plotH - hgt;
         const rr = Math.min(4, hgt, bw / 2);
         svg.append(s('path', {
@@ -248,7 +252,8 @@ function historyCard(m) {
   const fw = firstWeekdayInt() - 1;
   const firstWeekdayOffset = (core.dayOfWeek(today) - fw + 7) % 7;
   const weeksOfData = Math.ceil((hc.series.length + 7) / 7);
-  const nColumns = Math.max(18, Math.min(weeksOfData + 1, 260));
+  const fitColumns = Math.floor((Math.min(document.documentElement.clientWidth, 900) - 100) / 30);
+  const nColumns = Math.max(fitColumns, 10, Math.min(weeksOfData + 1, 260));
   const sq = 30;
   const gap = 3;
   const headH = 20;
@@ -380,7 +385,8 @@ function frequencyCard(m) {
   let oldest = cur;
   for (const k of map.keys()) if (k < oldest) oldest = k;
   for (let i = 0; i < 120 && cur >= oldest; i++) { months.unshift(cur); cur = core.startOfMonth(cur - 1); }
-  while (months.length < 8) months.unshift(core.startOfMonth(months[0] - 1));
+  const fitMonths = Math.max(6, Math.floor((Math.min(document.documentElement.clientWidth, 900) - 100) / 36));
+  while (months.length < fitMonths) months.unshift(core.startOfMonth(months[0] - 1));
   const fw = firstWeekdayInt() - 1;
   const colW = 36;
   const rowH = 28;
