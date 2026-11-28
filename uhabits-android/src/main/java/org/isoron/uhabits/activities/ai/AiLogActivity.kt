@@ -125,6 +125,8 @@ class AiLogActivity : AppCompatActivity(), AiChatSession.Listener {
         binding.send.setOnClickListener { submit() }
         binding.send.backgroundTintList = buttonTint()
         binding.send.setTextColor(onAccentColor())
+        binding.openSettings.backgroundTintList = buttonTint()
+        binding.openSettings.setTextColor(onAccentColor())
         binding.openSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
