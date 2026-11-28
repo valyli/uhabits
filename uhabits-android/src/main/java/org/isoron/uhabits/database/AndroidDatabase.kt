@@ -134,4 +134,19 @@ class AndroidDatabase(
         AndroidPreparedStatement(db, sql)
 
     override fun close() = db.close()
+
+    /**
+     * Runs [block] inside one database transaction (much faster for many writes). The
+     * transaction is always committed, also if [block] throws, so that the database never
+     * disagrees with the in-memory models that [block] already modified.
+     */
+    fun inTransaction(block: () -> Unit) {
+        db.beginTransaction()
+        try {
+            block()
+        } finally {
+            db.setTransactionSuccessful()
+            db.endTransaction()
+        }
+    }
 }

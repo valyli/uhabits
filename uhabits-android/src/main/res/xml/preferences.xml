@@ -21,6 +21,30 @@
         xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <PreferenceCategory
+            android:key="cloudCategory"
+            android:title="@string/cloud_sync">
+        <Preference
+                android:key="cloudStatus"
+                android:selectable="false"
+                android:title="@string/cloud_sync_status"
+                android:summary="@string/cloud_status_not_paired"
+                app:iconSpaceReserved="false" />
+        <Preference
+                android:key="cloudSyncNow"
+                android:title="@string/cloud_sync_now"
+                app:iconSpaceReserved="false" />
+        <Preference
+                android:key="cloudPasteLink"
+                android:title="@string/cloud_paste_link"
+                android:summary="@string/cloud_paste_link_summary"
+                app:iconSpaceReserved="false" />
+        <Preference
+                android:key="cloudDisconnect"
+                android:title="@string/cloud_disconnect"
+                android:summary="@string/cloud_disconnect_summary"
+                app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+    <PreferenceCategory
             android:key="interfaceCategory"
             android:title="@string/interface_preferences">
 

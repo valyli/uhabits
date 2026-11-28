@@ -51,8 +51,8 @@ android {
     }
 
     defaultConfig {
-        versionCode = 20302
-        versionName = "2.3.2"
+        versionCode = 2030201
+        versionName = "2.3.2-sync.1"
         minSdk = 28
         targetSdk = 36
         applicationId = "org.isoron.uhabits"
@@ -123,6 +123,7 @@ dependencies {
     implementation(libs.legacy.support.v4)
     implementation(libs.material)
     implementation(libs.documentfile)
+    implementation(libs.work.runtime)
     implementation(libs.opencsv)
     implementation(libs.konfetti.xml)
     implementation(project(":uhabits-core"))

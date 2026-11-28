@@ -139,8 +139,16 @@ class ShowHabitActivity : AppCompatActivity(), CommandRunner.Listener {
     }
 
     override fun onCommandFinished(command: Command) {
+        // The habit may have been deleted remotely (cloud sync)
+        val id = habit.id
+        if (id == null || appHabitList().getById(id) == null) {
+            finish()
+            return
+        }
         screen.refresh()
     }
+
+    private fun appHabitList() = (applicationContext as HabitsApplication).component.habitList
 
     inner class Screen : ShowHabitMenuPresenter.Screen, ShowHabitPresenter.Screen {
         override fun updateWidgets() {
