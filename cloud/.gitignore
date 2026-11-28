@@ -4,3 +4,4 @@ cdk.out/
 cdk-outputs.json
 __pycache__/
 .work/
+.build/

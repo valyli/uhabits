@@ -15,6 +15,7 @@ import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as logs from 'aws-cdk-lib/aws-logs';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import { HttpApi, HttpMethod, CorsHttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
@@ -150,6 +151,21 @@ class LoopHabitsStack extends cdk.Stack {
     ]) {
       api.addRoutes({ path: routePath, methods: [method], integration, authorizer });
     }
+    // AI 记录：一句话 → 建议的打卡记录（Bedrock bedrock-mantle 上的 Claude Opus 5.5；依赖由 scripts/deploy.sh 打包到 .build/ai）
+    const aiFn = new lambda.Function(this, 'AiFn', {
+      runtime: lambda.Runtime.PYTHON_3_13,
+      architecture: lambda.Architecture.ARM_64,
+      handler: 'ai.handler',
+      code: lambda.Code.fromAsset(path.join(root, '.build', 'ai')),
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(29),
+      environment: { TABLE: table.tableName, AI_REGION: 'us-east-1', AI_MODEL: 'anthropic.claude-opus-5-5', AI_FALLBACK_MODEL: 'anthropic.claude-opus-4-8', AI_DAILY_LIMIT: '300' },
+      logGroup: new logs.LogGroup(this, 'AiLogs', { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: cdk.RemovalPolicy.DESTROY }),
+    });
+    table.grantReadWriteData(aiFn);
+    aiFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['bedrock-mantle:CreateInference'], resources: ['*'] }));
+    api.addRoutes({ path: '/ai/log', methods: [HttpMethod.POST], integration: new HttpLambdaIntegration('AiInt', aiFn), authorizer });
+
     // App 用设备令牌，Lambda 里校验
     api.addRoutes({ path: '/device/sync', methods: [HttpMethod.POST], integration });
     const stage = api.defaultStage.node.defaultChild;

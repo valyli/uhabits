@@ -6,6 +6,7 @@ import { renderList, addHabit, setReorder } from './list.js';
 import { renderEdit } from './edit.js';
 import { renderDetail } from './detail.js';
 import { renderSummary } from './summary.js';
+import { renderAi } from './ai.js';
 import { renderDevices } from './devices.js';
 import { renderSettings, sortFilterMenu } from './settings.js';
 
@@ -191,6 +192,9 @@ function route() {
     case 'new':
       renderEdit(root, null, Number(parts[1]) === 1 ? 1 : 0, setTitle);
       break;
+    case 'ai':
+      renderAi(root, setTitle, api);
+      break;
     case 'summary':
       renderSummary(root, setTitle, rerender);
       break;
@@ -214,11 +218,12 @@ function route() {
         ['立即同步', () => syncNow()],
       ]);
       renderList(root, rerender);
+      root.append(h('a', { class: 'ai-fab', href: '#/ai', 'aria-label': 'AI 记录' }, icon('mic'), h('span', { text: 'AI 记录' })));
   }
   renderStatus();
 }
 
-const FORM_VIEWS = ['edit', 'new', 'devices', 'settings'];
+const FORM_VIEWS = ['edit', 'new', 'devices', 'settings', 'ai'];
 
 /** Re-render after data changed, unless the user is filling in a form. */
 function refresh() {
