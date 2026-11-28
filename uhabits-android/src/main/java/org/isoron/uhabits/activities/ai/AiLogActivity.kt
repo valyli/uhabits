@@ -124,11 +124,15 @@ class AiLogActivity : AppCompatActivity(), AiChatSession.Listener {
 
         binding.send.setOnClickListener { submit() }
         binding.send.backgroundTintList = buttonTint()
-        binding.send.setTextColor(Color.WHITE)
+        binding.send.setTextColor(onAccentColor())
         binding.openSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         binding.mic.isVisible = hasSpeechRecognizer()
+        // Keep the newest message visible when the keyboard opens
+        binding.scroll.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
+            if (bottom < oldBottom) binding.scroll.post { binding.scroll.scrollTo(0, binding.messages.height) }
+        }
         binding.mic.setOnClickListener { startSpeech() }
     }
 
@@ -261,7 +265,7 @@ class AiLogActivity : AppCompatActivity(), AiChatSession.Listener {
 
     private fun bubble(m: AiChatMessage): View {
         val (bg, fg) = when {
-            m.isUser -> accentColor() to Color.WHITE
+            m.isUser -> accentColor() to onAccentColor()
             m.isError -> if (themeSwitcher.isNightMode) {
                 Color.parseColor("#4E1F1F") to Color.parseColor("#FF8A80")
             } else {
@@ -380,7 +384,7 @@ class AiLogActivity : AppCompatActivity(), AiChatSession.Listener {
         }
         val ok = MaterialButton(this).apply {
             text = getString(R.string.ai_card_record)
-            setTextColor(Color.WHITE)
+            setTextColor(onAccentColor())
             backgroundTintList = buttonTint()
             setOnClickListener {
                 if (m.cardState != AiChatMessage.CardState.OPEN) return@setOnClickListener
@@ -484,6 +488,10 @@ class AiLogActivity : AppCompatActivity(), AiChatSession.Listener {
     // ------------------------------------------------------------------ helpers
 
     private fun accentColor(): Int = loopTheme.color(TOOLBAR_COLOR).toInt()
+
+    /** Text on the accent color: the dark themes use a light accent, so dark text there. */
+    private fun onAccentColor(): Int =
+        if (ColorUtils.calculateLuminance(accentColor()) > 0.4) Color.parseColor("#1A1A1A") else Color.WHITE
 
     private fun buttonTint() = ColorStateList(
         arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
