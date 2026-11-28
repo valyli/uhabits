@@ -19,6 +19,8 @@
 package org.isoron.uhabits.sync
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -71,11 +73,16 @@ class CloudSync(
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val store = FileSyncStateStore(File(context.noBackupFilesDir, STATE_FILE))
+
+    /** Runs sync rounds (network). */
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "cloud-sync") }
+
+    /** Records local edits; separate so that it never waits behind a slow request. */
+    private val localExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "cloud-sync-local") }
     private val main = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArrayList<StatusListener>()
 
-    /** Accessed only on the executor thread. */
+    /** Guarded by `this`. */
     private var engine: SyncEngine? = null
 
     @Volatile
@@ -100,9 +107,26 @@ class CloudSync(
 
     fun start() {
         commandRunner.addListener(this)
+        registerNetworkCallback()
         if (!isPaired) return
         schedulePeriodic()
         requestSync()
+    }
+
+    /** When the network comes back, upload what is waiting (instead of waiting for the next period). */
+    private fun registerNetworkCallback() {
+        try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    main.post {
+                        if (isPaired && (pendingCount > 0 || lastError != null)) onAppResumed(5_000)
+                    }
+                }
+            })
+        } catch (e: Throwable) {
+            Log.w(TAG, "could not register network callback", e)
+        }
     }
 
     fun addListener(l: StatusListener) = listeners.add(l)
@@ -115,7 +139,7 @@ class CloudSync(
     override fun onCommandFinished(command: Command) {
         if (command === RemoteChangesCommand || !isPaired) return
         // Stamp the edit now (no network), upload a few seconds later
-        executor.execute {
+        localExecutor.execute {
             try {
                 engine()?.let {
                     it.recordLocalChanges()
@@ -130,9 +154,9 @@ class CloudSync(
     }
 
     /** Called when the main screen is shown. Skipped if a sync just happened. */
-    fun onAppResumed() {
-        if (!isPaired) return
-        if (System.currentTimeMillis() - lastAttemptAt < RESUME_MIN_INTERVAL_MS) return
+    fun onAppResumed(minIntervalMs: Long = RESUME_MIN_INTERVAL_MS) {
+        if (!isPaired || isRunning) return
+        if (System.currentTimeMillis() - lastAttemptAt < minIntervalMs) return
         requestSync()
     }
 
@@ -161,6 +185,7 @@ class CloudSync(
         }
     }
 
+    @Synchronized
     private fun engine(): SyncEngine? {
         engine?.let { return it }
         val api = apiUrl ?: return null
@@ -230,21 +255,26 @@ class CloudSync(
         else -> e.toString()
     }
 
+    /** Forgets the engine and its state (it will not write the state file again). */
+    @Synchronized
+    private fun resetEngine(newPrefs: (android.content.SharedPreferences.Editor) -> Unit) {
+        engine?.close()
+        engine = null
+        try {
+            store.clear()
+        } catch (e: Throwable) {
+            Log.w(TAG, "could not clear state", e)
+        }
+        pendingCount = 0
+        val edit = prefs.edit().clear()
+        newPrefs(edit)
+        edit.commit()
+    }
+
     /** Saves a new connection (replacing any previous one) and syncs right away. */
     fun pair(link: PairingLink, onDone: ((Boolean) -> Unit)? = null) {
         executor.execute {
-            engine = null
-            try {
-                store.clear()
-            } catch (e: Throwable) {
-                Log.w(TAG, "could not clear state", e)
-            }
-            pendingCount = 0
-            prefs.edit()
-                .clear()
-                .putString(KEY_API, link.apiUrl)
-                .putString(KEY_TOKEN, link.token)
-                .commit()
+            resetEngine { it.putString(KEY_API, link.apiUrl).putString(KEY_TOKEN, link.token) }
             notifyStatus()
         }
         schedulePeriodic()
@@ -260,14 +290,7 @@ class CloudSync(
         main.removeCallbacks(debounced)
         cancelPeriodic()
         executor.execute {
-            engine = null
-            prefs.edit().clear().commit()
-            try {
-                store.clear()
-            } catch (e: Throwable) {
-                Log.w(TAG, "could not clear state", e)
-            }
-            pendingCount = 0
+            resetEngine { }
             notifyStatus()
         }
     }

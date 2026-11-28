@@ -36,7 +36,8 @@ class HttpSyncTransport(
         try {
             conn.requestMethod = "POST"
             conn.connectTimeout = 15_000
-            conn.readTimeout = 60_000
+            // API Gateway answers within 30 s or gives up
+            conn.readTimeout = 35_000
             conn.doOutput = true
             conn.useCaches = false
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")

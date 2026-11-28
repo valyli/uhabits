@@ -479,4 +479,43 @@ class SyncEngineTest {
         assertEquals("Run", h.name)
         assertFalse(store.load().pending.isEmpty())
     }
+
+    @Test
+    fun recordingLocalChangesDoesNotWaitForTheNetwork() {
+        val h = localHabit("Run")
+        engine().sync()
+        val inRequest = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val slow = SyncTransport { body ->
+            inRequest.countDown()
+            release.await()
+            server.post(body)
+        }
+        val eng = engine(slow)
+        val t = Thread { eng.sync() }
+        t.start()
+        assertTrue(inRequest.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        now += 1_000
+        val editTime = now
+        check(h, d(28), Entry.YES_MANUAL)
+        val started = System.nanoTime()
+        eng.recordLocalChanges()
+        assertTrue(System.nanoTime() - started < 2_000_000_000L, "recordLocalChanges blocked")
+        now += 60_000 // the slow request takes a minute
+        release.countDown()
+        t.join(10_000)
+        eng.sync()
+        assertEquals(editTime, server.get("entry", "${h.uuid}/2026-11-28")!!.updatedAt)
+    }
+
+    @Test
+    fun firstPairingWithPositionClashDoesNotUploadTwice() {
+        val local = localHabit("Local") // position 0
+        server.put("habit", "0123456789abcdef0123456789abcdef", 1, false, habitData("Server", position = 0))
+        engine().sync()
+        assertEquals(1, server.get("habit", local.uuid!!)!!.updatedAt)
+        engine().sync()
+        assertTrue(lastChanges().isEmpty())
+        assertEquals(listOf(0, 1), habits.map { it.position }.sorted())
+    }
 }

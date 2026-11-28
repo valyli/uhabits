@@ -75,70 +75,102 @@ class SyncEngine(
         var freezeSeq = false
     }
 
+    /** Serializes sync rounds. Network calls are made holding only this lock. */
+    private val roundLock = Any()
+
+    /** Guards the sync state and local data while they are compared or modified (never held during network calls). */
+    private val stateLock = Any()
+
     private var cached: SyncState? = null
 
+    @Volatile
+    private var closed = false
+
     private fun loadState(): SyncState = cached ?: store.load().also { cached = it }
+
+    private fun save(state: SyncState) {
+        if (!closed) store.save(state)
+    }
+
+    /** Stops this engine from touching its state again (used when the device is unpaired or re-paired). */
+    fun close() {
+        synchronized(stateLock) { closed = true }
+    }
 
     /**
      * Records local changes as pending, stamped with the current time, without any network
      * access. Call it right after each local edit so that LWW uses the time of the edit
-     * rather than the time of the next sync.
+     * rather than the time of the next sync. Never waits for a sync round in progress.
      */
-    @Synchronized
     fun recordLocalChanges() {
-        val state = loadState()
-        scan(state)
-        store.save(state)
+        synchronized(stateLock) {
+            if (closed) return
+            val state = loadState()
+            scan(state)
+            save(state)
+        }
     }
 
     /** Number of local changes waiting to be uploaded. */
-    @Synchronized
-    fun pendingCount(): Int = loadState().pending.size
+    fun pendingCount(): Int = synchronized(stateLock) { loadState().pending.size }
 
     /** Report of the last round, also if it failed half way (e.g. local data already changed). */
     @Volatile
     var lastReport: SyncReport? = null
         private set
 
-    @Synchronized
     fun sync(): SyncReport {
-        val state = loadState()
-        val round = Round(state, SyncReport())
-        lastReport = round.report
-        try {
-            scan(state)
-            store.save(state)
-
-            // 1. download
-            val since = if (state.fullResync) 0 else state.seq
-            val (records, seq) = pull(since)
-            state.fullResync = false
-            applyRemote(round, records)
-            if (!round.freezeSeq) state.seq = maxOf(state.seq, seq)
-            store.save(state)
-
-            // 2. upload
-            var repull = false
-            val ids = state.pending.keys.sortedWith(compareBy<String>({ if (it.startsWith("h:")) 0 else 1 }, { it }))
-            for (chunk in ids.chunked(batchSize)) {
-                if (uploadBatch(round, chunk)) repull = true
-            }
-
-            // 3. the server had more changes than fit in an upload response
-            if (repull) {
-                val (more, seq2) = pull(state.seq)
-                applyRemote(round, more)
-                if (!round.freezeSeq) state.seq = maxOf(state.seq, seq2)
-                store.save(state)
-            }
-        } finally {
+        synchronized(roundLock) {
+            val report = SyncReport()
+            lastReport = report
+            if (closed) return report
+            val round = synchronized(stateLock) { Round(loadState(), report) }
+            val state = round.state
             try {
-                store.save(state)
-            } catch (e: Exception) {
-                log("could not save sync state: $e")
+                val since = synchronized(stateLock) {
+                    scan(state)
+                    save(state)
+                    if (state.fullResync) 0 else state.seq
+                }
+
+                // 1. download
+                val (records, seq) = pull(since)
+                synchronized(stateLock) {
+                    state.fullResync = false
+                    applyRemote(round, records)
+                    if (!round.freezeSeq) state.seq = maxOf(state.seq, seq)
+                    save(state)
+                }
+
+                // 2. upload
+                var repull = false
+                val ids = synchronized(stateLock) {
+                    state.pending.keys.sortedWith(compareBy<String>({ if (it.startsWith("h:")) 0 else 1 }, { it }))
+                }
+                for (chunk in ids.chunked(batchSize)) {
+                    if (uploadBatch(round, chunk)) repull = true
+                }
+
+                // 3. the server had more changes than fit in an upload response
+                if (repull) {
+                    val (more, seq2) = pull(synchronized(stateLock) { state.seq })
+                    synchronized(stateLock) {
+                        applyRemote(round, more)
+                        if (!round.freezeSeq) state.seq = maxOf(state.seq, seq2)
+                        save(state)
+                    }
+                }
+            } finally {
+                synchronized(stateLock) {
+                    try {
+                        save(state)
+                    } catch (e: Exception) {
+                        log("could not save sync state: $e")
+                    }
+                }
             }
+            return report
         }
-        return round.report
     }
 
     // ------------------------------------------------------------------ local side
@@ -240,21 +272,23 @@ class SyncEngine(
     /** Uploads the pending records with the given ids. Returns true if a re-pull is needed. */
     private fun uploadBatch(round: Round, ids: List<String>): Boolean {
         val state = round.state
-        val records = ids.mapNotNull { id ->
-            state.pending[id]?.let { toRecord(id, it) }
+        val (records, since) = synchronized(stateLock) {
+            Pair(ids.mapNotNull { id -> state.pending[id]?.let { toRecord(id, it) } }, state.seq)
         }
         if (records.isEmpty()) return false
         val resp = try {
-            request(state.seq, records, false)
+            request(since, records, false)
         } catch (e: SyncHttpException) {
             if (e.status != 400) throw e
             if (records.size == 1) {
                 // The server refuses this record; do not retry it forever
                 val id = records[0].id
                 log("server refused record $id: ${e.message}")
-                state.pending.remove(id)?.let { state.synced[id] = it }
-                round.report.skipped++
-                store.save(state)
+                synchronized(stateLock) {
+                    state.pending.remove(id)?.let { state.synced[id] = it }
+                    round.report.skipped++
+                    save(state)
+                }
                 return false
             }
             val half = ids.size / 2
@@ -262,17 +296,20 @@ class SyncEngine(
             val b = uploadBatch(round, ids.subList(half, ids.size))
             return a || b
         }
-        val rejected = resp.rejected.map { it.id }.toHashSet()
-        for (rec in records) {
-            if (rec.id in rejected) continue
-            val sent = Versioned(rec.updatedAt, rec.state)
-            state.synced[rec.id] = sent
-            if (state.pending[rec.id] == sent) state.pending.remove(rec.id)
-            round.report.uploaded++
+        synchronized(stateLock) {
+            val rejected = resp.rejected.map { it.id }.toHashSet()
+            for (rec in records) {
+                if (rec.id in rejected) continue
+                val sent = Versioned(rec.updatedAt, rec.state)
+                state.synced[rec.id] = sent
+                // If the record was edited again meanwhile, the newer version stays pending
+                if (state.pending[rec.id] == sent) state.pending.remove(rec.id)
+                round.report.uploaded++
+            }
+            applyRemote(round, resp.rejected + resp.changes)
+            if (!resp.more && !round.freezeSeq) state.seq = maxOf(state.seq, resp.seq)
+            save(state)
         }
-        applyRemote(round, resp.rejected + resp.changes)
-        if (!resp.more && !round.freezeSeq) state.seq = maxOf(state.seq, resp.seq)
-        store.save(state)
         return resp.more
     }
 
@@ -409,7 +446,13 @@ class SyncEngine(
             val uuid = h.uuid ?: return@forEachIndexed
             val id = recordId(HABIT, uuid)
             val after = SyncCodec.habitState(h)
-            if (after == before[i] || state.pending.containsKey(id)) return@forEachIndexed
+            if (after == before[i]) return@forEachIndexed
+            val pend = state.pending[id]
+            if (pend != null) {
+                // Not yet uploaded: upload it with the normalized position
+                if (pend.state == before[i]) state.pending[id] = pend.copy(state = after)
+                return@forEachIndexed
+            }
             val syn = state.synced[id] ?: return@forEachIndexed
             if (syn.state == before[i]) state.synced[id] = syn.copy(state = after)
         }
