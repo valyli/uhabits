@@ -1,0 +1,7 @@
+{
+  "name": "loop-habits-cloud",
+  "private": true,
+  "type": "module",
+  "dependencies": { "aws-cdk-lib": "^2", "constructs": "^10" },
+  "devDependencies": { "aws-cdk": "^2" }
+}
