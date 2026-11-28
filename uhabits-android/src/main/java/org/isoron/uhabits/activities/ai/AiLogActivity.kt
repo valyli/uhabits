@@ -46,6 +46,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
+import org.isoron.platform.gui.toInt
 import org.isoron.platform.time.LocalDate
 import org.isoron.platform.time.computeToday
 import org.isoron.uhabits.HabitsApplication
@@ -447,18 +448,24 @@ class AiLogActivity : AppCompatActivity(), AiChatSession.Listener {
         m.doneLines = emptyList()
         render()
         val applier = AiLogApplier(component.habitList, component.modelFactory, r, items, newOnes)
+        // Labels are computed now: the chain may finish after this screen was recreated
+        val labels = items.associateWith { "${dayText(it, today)} ${valueText(it, unitOf(it, r))}" }
+        val createdText = newOnes.associateWith { getString(R.string.ai_created_habit, r.newHabits[it].name) }
         CommandChain(component.commandRunner, applier::next) {
-            m.doneLines = applier.applied.map { a ->
+            m.doneLines = applier.applied.mapNotNull { a ->
                 when (a) {
-                    is AiLogApplier.Applied.EntryWritten ->
-                        "${a.habitName} ${dayText(a.item, today)} ${valueText(a.item, a.unit)}"
-                    is AiLogApplier.Applied.HabitCreated -> getString(R.string.ai_created_habit, a.name)
+                    is AiLogApplier.Applied.EntryWritten -> labels[a.item]?.let { "${a.habitName} $it" }
+                    is AiLogApplier.Applied.HabitCreated ->
+                        r.newHabits.indexOfFirst { it.name == a.name }.let { createdText[it] }
                 }
             }
             if (m.doneLines.isEmpty()) m.cardState = AiChatMessage.CardState.CANCELLED
-            if (session.listener === this) render()
+            session.changed()
         }.start()
     }
+
+    private fun unitOf(item: AiItem, r: AiResult): String =
+        item.newIndex?.let { r.newHabits[it].unit } ?: component.habitList.getByUUID(item.habitKey)?.unit ?: ""
 
     private fun dayText(item: AiItem, today: LocalDate): String = when (val d = AiLog.dayLabel(item.date, today)) {
         AiDayLabel.Today -> getString(R.string.ai_today)

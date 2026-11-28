@@ -53,7 +53,10 @@ object AiChatSession {
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "ai-log") }
     private val main = Handler(Looper.getMainLooper())
 
-    private fun changed() = listener?.onAiChatChanged()
+    /** Tells the screen (if one is showing) to redraw. */
+    fun changed() {
+        listener?.onAiChatChanged()
+    }
 
     fun send(context: Context, sync: CloudSync, text: String, today: LocalDate) {
         if (isBusy) return
