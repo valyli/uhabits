@@ -270,6 +270,22 @@ def main():
         wait_synced(page)
         shot(page, 'desktop-3-detail-yesno.png')
 
+        step('weekly summary page')
+        page.goto(f'{SITE}/#/')
+        page.click('button[aria-label="每周总览"]')
+        page.wait_for_selector('.summary .sum-row')
+        srow = lambda name: page.locator('.sum-row', has=page.locator('.sum-title', has_text=name))
+        assert srow(YN).count() == 1 and srow(NUM).count() == 1, 'both test habits listed in the summary'
+        assert '公里' in srow(NUM).inner_text() and '/ 目标' in srow(YN).inner_text()
+        assert srow(YN).locator('.week-dots circle').count() >= 7 and srow(NUM).locator('.trend rect').count() >= 8
+        page.click('button:has-text("前一周")')
+        page.wait_for_selector('.sum-range strong:has-text("上周")')
+        page.click('button:has-text("后一周")')
+        page.wait_for_selector('.sum-range strong:has-text("本周")')
+        shot(page, 'desktop-7-summary.png')
+        srow(YN).click()
+        page.wait_for_function(f'() => location.hash === "#/habit/{yn}"')
+
         step('numeric habit screen + archive')
         page.goto(f'{SITE}/#/habit/{num}')
         page.wait_for_selector('.detail .target .trow')
@@ -352,6 +368,9 @@ def main():
         m.wait_for_selector('#app-view:not([hidden])')
         wait_synced(m)
         shot(m, 'mobile-1-list.png')
+        m.goto(f'{SITE}/#/summary')
+        m.wait_for_selector('.summary .sum-row')
+        shot(m, 'mobile-7-summary.png')
         m.goto(f'{SITE}/#/habit/{yn}')
         m.wait_for_selector('[data-card=history] .hday')
         time.sleep(0.5)

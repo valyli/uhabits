@@ -5,6 +5,7 @@ import { h, icon, colorOf, relTime } from './util.js';
 import { renderList, addHabit, setReorder } from './list.js';
 import { renderEdit } from './edit.js';
 import { renderDetail } from './detail.js';
+import { renderSummary } from './summary.js';
 import { renderDevices } from './devices.js';
 import { renderSettings, sortFilterMenu } from './settings.js';
 
@@ -190,6 +191,9 @@ function route() {
     case 'new':
       renderEdit(root, null, Number(parts[1]) === 1 ? 1 : 0, setTitle);
       break;
+    case 'summary':
+      renderSummary(root, setTitle, rerender);
+      break;
     case 'devices':
       setTitle('连接手机', null);
       renderDevices(root, api);
@@ -200,9 +204,11 @@ function route() {
       break;
     default:
       setTitle('习惯', null, [
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': '每周总览', title: '每周总览', onclick: () => { location.hash = '#/summary'; } }, icon('chart')),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': '添加新习惯', title: '添加新习惯', onclick: addHabit }, icon('plus')),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': '排序和筛选', title: '排序和筛选', onclick: () => sortFilterMenu(rerender, () => { setReorder(true); rerender(); }) }, icon('filter')),
       ], [
+        ['每周总览', () => { location.hash = '#/summary'; }],
         ['连接手机', () => { location.hash = '#/devices'; }],
         ['设置', () => { location.hash = '#/settings'; }],
         ['立即同步', () => syncNow()],
