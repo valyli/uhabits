@@ -220,7 +220,7 @@ def call_model(habits, today, history, text):
 def validate(out, habits, today):
     keys = {h["key"]: h for h in habits}
     new = out.get("newHabits") or []
-    good = []
+    good, missing = [], []
     for it in out.get("items") or []:
         k = it.get("habitKey", "")
         m = re.match(r"^new:(\d+)$", k)
@@ -232,8 +232,25 @@ def validate(out, habits, today):
             continue
         if d > today or (today - d).days > 60:
             continue
+        # 数值习惯必须有数量：没做 → 0；"做了"但没数 → 不记，改成追问
+        numeric = (k in keys and keys[k]["type"] == "numeric") or (m and new[int(m.group(1))].get("type") == "numeric")
+        if numeric and it.get("kind") == "no":
+            it["kind"], it["amount"] = "amount", 0
+        elif numeric and it.get("kind") == "yes":
+            name = keys[k]["name"] if k in keys else new[int(m.group(1))].get("name", "")
+            unit = keys[k].get("unit", "") if k in keys else new[int(m.group(1))].get("unit", "")
+            missing.append(f"{name}{'有多少' + unit if unit else '的数量'}")
+            continue
+        elif not numeric and it.get("kind") == "amount":
+            it["kind"], it["amount"] = ("yes" if (it.get("amount") or 0) > 0 else "no"), 0
         good.append(it)
     out["items"] = good
+    if missing:
+        q = "、".join(missing) + "？"
+        if good:
+            out["message"] = (out.get("message") or "").rstrip("。") + f"。另外，{q}"
+        else:
+            out["action"], out["message"] = "ask", q
     if out["action"] == "record" and not good:
         out["action"] = "none"
     return out

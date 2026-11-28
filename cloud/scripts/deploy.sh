@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 -I tests/test_api.py
+python3 -I tests/test_ai_validate.py
 [ -d node_modules ] || npm install --no-fund --no-audit
 # AI Lambda：按 Lambda 的 arm64 + Python 3.13 打包 Anthropic SDK
 PIP=${AI_PIP:-$HOME/research/loop-habit-tracker/ai-venv/bin/pip}
