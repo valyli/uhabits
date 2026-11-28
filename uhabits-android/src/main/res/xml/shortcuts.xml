@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher long-press shortcuts -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ai"
+        android:shortcutId="ai_log"
+        android:shortcutLongLabel="@string/ai_log_long"
+        android:shortcutShortLabel="@string/ai_log_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="org.isoron.uhabits.activities.ai.AiLogActivity"
+            android:targetPackage="org.isoron.uhabits" />
+    </shortcut>
+</shortcuts>

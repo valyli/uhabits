@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_log">AI log</string>
+    <string name="ai_log_short">AI log</string>
+    <string name="ai_log_long">Log habits by saying what you did</string>
+    <string name="ai_clear">Clear</string>
+    <string name="ai_send">Send</string>
+    <string name="ai_mic">Voice input</string>
+    <string name="ai_mic_prompt">Say what you did</string>
+    <string name="ai_input_hint">What did you do? e.g. ran 5 km this morning, played with the kids for an hour</string>
+    <string name="ai_empty">Tell me in a sentence what you did today. I\'ll work out which habit to log and how much. If something is unclear, I\'ll ask.</string>
+    <string name="ai_empty_tip">You can also tap the microphone on your keyboard and just speak.</string>
+    <string name="ai_thinking">AI is looking…</string>
+    <string name="ai_not_paired">AI log needs the cloud: connect this phone to the cloud first (Settings → Cloud sync).</string>
+    <string name="ai_open_cloud_settings">Open cloud sync settings</string>
+    <string name="ai_error_timeout">The AI took too long to answer. Please try again.</string>
+    <string name="ai_error_response">The server sent an answer the app does not understand.</string>
+    <string name="ai_card_title">About to log</string>
+    <string name="ai_card_record">Log</string>
+    <string name="ai_card_cancel">No, don\'t log</string>
+    <string name="ai_card_done">Logged ✓</string>
+    <string name="ai_card_cancelled">Nothing was logged</string>
+    <string name="ai_new_habit_item">New \"%s\"</string>
+    <string name="ai_suggest_new_habit">Suggested new habit \"%s\"</string>
+    <string name="ai_suggest_new_habit_unit">Suggested new habit \"%1$s\" (%2$s)</string>
+    <string name="ai_created_habit">Created habit \"%s\"</string>
+    <string name="ai_today">Today</string>
+    <string name="ai_yesterday">Yesterday</string>
+    <string name="ai_day_before_yesterday">2 days ago</string>
+    <string name="ai_date">%1$d/%2$d</string>
+    <string name="ai_value_yes">Done</string>
+    <string name="ai_value_no">Not done</string>
+    <string name="ai_value_skip">Skipped</string>
+    <string name="ai_item_check">Log this item</string>
+</resources>

@@ -26,6 +26,13 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- AI 记录: find a speech recognizer (RecognizerIntent; no microphone permission needed here) -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application
         android:name=".HabitsApplication"
         android:allowBackup="true"
@@ -64,7 +71,21 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
+
+        <!-- AI 记录 (cloud/SYNC-PROTOCOL.md §6) -->
+        <activity
+            android:name=".activities.ai.AiLogActivity"
+            android:exported="false"
+            android:label="@string/ai_log"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <meta-data
+                android:name="android.support.PARENT_ACTIVITY"
+                android:value=".activities.habits.list.ListHabitsActivity" />
+        </activity>
 
         <activity
             android:name=".activities.habits.show.ShowHabitActivity"

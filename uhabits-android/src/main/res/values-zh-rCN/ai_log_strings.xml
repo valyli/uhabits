@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_log">AI 记录</string>
+    <string name="ai_log_short">AI 记录</string>
+    <string name="ai_log_long">说一句话，AI 帮你打卡</string>
+    <string name="ai_clear">清空</string>
+    <string name="ai_send">发送</string>
+    <string name="ai_mic">语音输入</string>
+    <string name="ai_mic_prompt">说说做了什么</string>
+    <string name="ai_input_hint">说说做了什么，比如：早上跑了 5 公里，晚上陪孩子玩了 1 小时</string>
+    <string name="ai_empty">用一句话告诉我今天做了什么，我来判断记到哪个习惯、记多少。说不清的地方我会问你。</string>
+    <string name="ai_empty_tip">也可以点输入法键盘上的话筒直接说。</string>
+    <string name="ai_thinking">AI 正在看…</string>
+    <string name="ai_not_paired">AI 记录要用云端，请先连接云端（设置 → 云同步）。</string>
+    <string name="ai_open_cloud_settings">打开云同步设置</string>
+    <string name="ai_error_timeout">AI 太久没回答，再试一次吧</string>
+    <string name="ai_error_response">服务器的回答 App 看不懂</string>
+    <string name="ai_card_title">准备这样记</string>
+    <string name="ai_card_record">记录</string>
+    <string name="ai_card_cancel">不对，不记</string>
+    <string name="ai_card_done">已记录 ✓</string>
+    <string name="ai_card_cancelled">没有记录</string>
+    <string name="ai_new_habit_item">新建「%s」</string>
+    <string name="ai_suggest_new_habit">建议新建习惯「%s」</string>
+    <string name="ai_suggest_new_habit_unit">建议新建习惯「%1$s」（%2$s）</string>
+    <string name="ai_created_habit">新建习惯「%s」</string>
+    <string name="ai_today">今天</string>
+    <string name="ai_yesterday">昨天</string>
+    <string name="ai_day_before_yesterday">前天</string>
+    <string name="ai_date">%1$d月%2$d日</string>
+    <string name="ai_value_yes">完成</string>
+    <string name="ai_value_no">没做</string>
+    <string name="ai_value_skip">跳过</string>
+    <string name="ai_item_check">记这一条</string>
+</resources>
