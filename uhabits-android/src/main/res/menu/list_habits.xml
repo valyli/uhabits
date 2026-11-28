@@ -30,6 +30,12 @@
 
     <group android:id="@+id/actionItems">
         <item
+            android:id="@+id/actionAiLog"
+            android:icon="@drawable/ic_action_ai_dark"
+            android:title="@string/ai_log"
+            app:showAsAction="always"/>
+
+        <item
             android:id="@+id/actionCreateHabit"
             android:enabled="true"
             android:icon="?iconAdd"

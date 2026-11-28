@@ -51,8 +51,8 @@ android {
     }
 
     defaultConfig {
-        versionCode = 2030201
-        versionName = "2.3.2-sync.1"
+        versionCode = 2030202
+        versionName = "2.3.2-sync.2"
         minSdk = 28
         targetSdk = 36
         applicationId = "org.isoron.uhabits"

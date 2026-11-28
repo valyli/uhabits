@@ -255,6 +255,27 @@ class CloudSync(
         else -> e.toString()
     }
 
+    /**
+     * `POST /device/ai/log` (SYNC-PROTOCOL.md §6) with this device's connection. Blocking:
+     * call it off the main thread. The model may take up to ~25 s.
+     */
+    @Throws(IOException::class)
+    fun postAiLog(body: String): String {
+        val api = apiUrl
+        val tok = token
+        if (api == null || tok == null) throw SyncHttpException(401, context.getString(R.string.ai_not_paired))
+        return HttpSyncTransport.postJson(api, "/device/ai/log", tok, body, readTimeoutMs = AI_READ_TIMEOUT_MS)
+    }
+
+    /** Short user-facing text for a failed request. */
+    fun describeError(e: Throwable): String = when (e) {
+        is SyncHttpException -> e.message?.takeIf { it != "HTTP ${e.status}" }
+            ?: context.getString(R.string.cloud_error_http, e.status)
+        is java.net.SocketTimeoutException -> context.getString(R.string.ai_error_timeout)
+        is IOException -> context.getString(R.string.cloud_error_network)
+        else -> e.toString()
+    }
+
     /** Forgets the engine and its state (it will not write the state file again). */
     @Synchronized
     private fun resetEngine(newPrefs: (android.content.SharedPreferences.Editor) -> Unit) {
@@ -326,5 +347,6 @@ class CloudSync(
         private const val WORK_NAME = "cloud-sync"
         private const val DEBOUNCE_MS = 5_000L
         private const val RESUME_MIN_INTERVAL_MS = 30_000L
+        private const val AI_READ_TIMEOUT_MS = 45_000
     }
 }

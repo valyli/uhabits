@@ -30,39 +30,53 @@ class HttpSyncTransport(
     private val apiUrl: String,
     private val token: String
 ) : SyncTransport {
-    override fun post(body: String): String {
-        val url = URL(apiUrl.trimEnd('/') + "/device/sync")
-        val conn = url.openConnection() as HttpURLConnection
-        try {
-            conn.requestMethod = "POST"
-            conn.connectTimeout = 15_000
+    override fun post(body: String): String = postJson(apiUrl, "/device/sync", token, body)
+
+    companion object {
+        /**
+         * POSTs a JSON body with `Authorization: Bearer <device token>` and returns the response
+         * body. Non-200 answers throw [SyncHttpException] carrying the server's `{"error": ...}`.
+         */
+        fun postJson(
+            apiUrl: String,
+            path: String,
+            token: String,
+            body: String,
             // API Gateway answers within 30 s or gives up
-            conn.readTimeout = 35_000
-            conn.doOutput = true
-            conn.useCaches = false
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            conn.setRequestProperty("Accept", "application/json")
-            conn.setRequestProperty("Authorization", "Bearer $token")
-            val bytes = body.toByteArray(Charsets.UTF_8)
-            conn.setFixedLengthStreamingMode(bytes.size)
-            conn.outputStream.use { it.write(bytes) }
-            val status = conn.responseCode
-            if (status == 200) {
-                return conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            readTimeoutMs: Int = 35_000
+        ): String {
+            val url = URL(apiUrl.trimEnd('/') + path)
+            val conn = url.openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 15_000
+                conn.readTimeout = readTimeoutMs
+                conn.doOutput = true
+                conn.useCaches = false
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.setRequestProperty("Accept", "application/json")
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                conn.setFixedLengthStreamingMode(bytes.size)
+                conn.outputStream.use { it.write(bytes) }
+                val status = conn.responseCode
+                if (status == 200) {
+                    return conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+                }
+                val errBody = try {
+                    conn.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+                } catch (e: IOException) {
+                    ""
+                }
+                val msg = try {
+                    (Json.parse(errBody) as? Map<*, *>)?.get("error") as? String
+                } catch (e: Exception) {
+                    null
+                }
+                throw SyncHttpException(status, msg ?: "HTTP $status")
+            } finally {
+                conn.disconnect()
             }
-            val errBody = try {
-                conn.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
-            } catch (e: IOException) {
-                ""
-            }
-            val msg = try {
-                (Json.parse(errBody) as? Map<*, *>)?.get("error") as? String
-            } catch (e: Exception) {
-                null
-            }
-            throw SyncHttpException(status, msg ?: "HTTP $status")
-        } finally {
-            conn.disconnect()
         }
     }
 }
