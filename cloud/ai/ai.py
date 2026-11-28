@@ -1,6 +1,6 @@
 """AI 记录：把一句话（打字或手机输入法语音转的文字）变成 Loop 的打卡记录。
 
-  POST /ai/log   {"text": "...", "history": [{"role": "user"|"assistant", "content": "..."}], "today": "YYYY-MM-DD"}
+  POST /ai/log（网页，JWT）或 POST /device/ai/log（App，Bearer 设备令牌）  {"text": "...", "history": [{"role": "user"|"assistant", "content": "..."}], "today": "YYYY-MM-DD"}
               → {"action": "record"|"ask"|"none", "message": "...", "items": [...], "newHabits": [...]}
 
 只给模型看用户的习惯定义（名称、问题、类型、单位、目标），不给打卡历史。结果只是"建议"，由网页让用户确认后再写入。
@@ -100,6 +100,10 @@ class TooMany(Exception):
     pass
 
 
+class Unauthorized(Exception):
+    pass
+
+
 def resp(status, body):
     return {"statusCode": status,
             "headers": {"content-type": "application/json; charset=utf-8", "cache-control": "no-store"},
@@ -107,6 +111,18 @@ def resp(status, body):
 
 
 def owner_of(event):
+    """网页走 Cognito JWT（HTTP API 已校验）；App 走 /device/ai/log + 设备令牌（这里校验，和 api.py 同一套令牌）。"""
+    if event.get("routeKey") == "POST /device/ai/log":
+        import hashlib
+        h = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+        auth = h.get("authorization", "")
+        token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not (20 <= len(token) <= 200):
+            raise Unauthorized()
+        item = TABLE.get_item(Key={"owner": "#token", "id": hashlib.sha256(token.encode()).hexdigest()}).get("Item")
+        if not item:
+            raise Unauthorized()
+        return item["user"]
     claims = event["requestContext"]["authorizer"]["jwt"]["claims"]
     return claims.get("username") or claims.get("cognito:username") or claims["sub"]
 
@@ -244,6 +260,8 @@ def handler(event, context=None):
         return resp(200, out)
     except BadRequest as e:
         return resp(400, {"error": str(e)})
+    except Unauthorized:
+        return resp(401, {"error": "设备令牌无效，请在网页上重新连接手机"})
     except TooMany:
         return resp(429, {"error": f"今天 AI 记录已经用了 {DAILY_LIMIT} 次，明天再来"})
     except Exception as e:  # 模型或网络出错：别让网页卡住

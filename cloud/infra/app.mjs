@@ -164,7 +164,9 @@ class LoopHabitsStack extends cdk.Stack {
     });
     table.grantReadWriteData(aiFn);
     aiFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['bedrock-mantle:CreateInference'], resources: ['*'] }));
-    api.addRoutes({ path: '/ai/log', methods: [HttpMethod.POST], integration: new HttpLambdaIntegration('AiInt', aiFn), authorizer });
+    const aiInt = new HttpLambdaIntegration('AiInt', aiFn);
+    api.addRoutes({ path: '/ai/log', methods: [HttpMethod.POST], integration: aiInt, authorizer });
+    api.addRoutes({ path: '/device/ai/log', methods: [HttpMethod.POST], integration: aiInt });   // App：设备令牌，Lambda 里校验
 
     // App 用设备令牌，Lambda 里校验
     api.addRoutes({ path: '/device/sync', methods: [HttpMethod.POST], integration });

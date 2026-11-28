@@ -126,3 +126,37 @@
 - 同步一轮 = 先算出本地改过的记录（`updatedAt` 取当前时间）→ 分批上传 → 按 LWW 应用服务端返回的变化 → 更新 `seq` 和摘要
 - 应用服务端变化时**不要**再当成本地改动发回去
 - 网络失败就下次再试，不丢本地改动
+
+## 6. AI 记录（可选功能）
+
+`POST /ai/log`（网页，Cognito JWT）和 `POST /device/ai/log`（App，`Authorization: Bearer <设备令牌>`）行为一样。服务端只读用户的习惯定义，**不写任何数据**；结果是建议，由客户端让用户确认后，像普通打卡一样写进本地并同步。
+
+请求：
+
+```json
+{ "text": "早上跑了5公里，晚上陪孩子玩了1小时", "history": [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}], "today": "2026-11-28" }
+```
+
+- `text` 最多 1000 字；`history` 是这一轮对话里之前的内容（user 的原话、assistant 的 `message`），最多 12 条，用来回答 AI 的追问；用户确认或取消后，下一句从空 history 开始
+- `today` 用客户端的"今天"（考虑"凌晨 3 点后才算新的一天"设置）
+
+响应：
+
+```json
+{
+  "action": "record",            // record：有建议的记录 | ask：message 是一个追问 | none：没什么可记
+  "message": "记今天：锻炼完成（跑步 5 公里），家庭活动 1 小时。",
+  "items": [
+    { "habitKey": "<habit uuid>" , "date": "2026-11-28", "kind": "yes", "amount": 0, "notes": "早上跑步5公里" },
+    { "habitKey": "new:0", "date": "2026-11-28", "kind": "amount", "amount": 1, "notes": "" }
+  ],
+  "newHabits": [ { "name": "陪家人", "type": "yesno" | "numeric", "unit": "小时", "reason": "..." } ]
+}
+```
+
+- `kind`：`yes` → `Entry.value = 2`，`no` → `0`，`skip` → `3`，`amount` → `round(amount × 1000)`
+- `habitKey` 是已有习惯的 uuid，或 `new:<下标>`（指 `newHabits` 里的建议，确认时先新建这个习惯）；服务端已经过滤掉不存在的 key 和未来 / 60 天以前的日期
+- `newHabits` 里没被 items 引用的，是单纯的新建建议，默认不勾选
+- 备注合并：那一天原来就有备注时，新备注用"；"接在后面（已经包含就不重复）
+- 新建习惯的默认值：是/否习惯每天 1 次；数值习惯每 7 天、目标 0、单位用建议的 unit
+- 错误：400 / 429（每天 300 次上限）/ 401（设备令牌无效）/ 502（模型不可用），body 都是 `{"error": "中文提示"}`
