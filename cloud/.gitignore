@@ -3,3 +3,4 @@ cdk.out/
 .secrets/
 cdk-outputs.json
 __pycache__/
+.work/
