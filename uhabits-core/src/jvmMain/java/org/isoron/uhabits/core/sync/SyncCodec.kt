@@ -248,31 +248,28 @@ object SyncCodec {
     // ------------------------------------------------------------------ entries
 
     /**
-     * Canonical state of a local entry. Entries with value UNKNOWN are tombstones; if they
-     * still carry notes, the notes are kept in the tombstone's data so that other Loop
-     * devices do not lose them (the protocol allows data on deleted records).
+     * Canonical state of a local entry. An UNKNOWN entry without notes is a tombstone. An
+     * UNKNOWN entry that still carries notes is a live record with value -1, so the notes are
+     * kept (same convention as the web portal).
      */
     fun entryState(entry: Entry): RecordState {
         val notes = clip(entry.notes, MAX_NOTES)
         if (entry.value == Entry.UNKNOWN) {
             if (notes.isEmpty()) return RecordState.ABSENT
-            return RecordState(true, entryData(Entry.UNKNOWN.toLong(), notes))
+            return RecordState(false, entryData(Entry.UNKNOWN.toLong(), notes))
         }
         val value = entry.value.toLong().coerceIn(0, MAX_VALUE)
         return RecordState(false, entryData(value, notes))
     }
 
     fun entryStateFromData(deleted: Boolean, d: Map<String, Any?>?): RecordState? {
+        if (deleted) return RecordState.ABSENT
         val notes = clip(d?.get("notes") as? String ?: "", MAX_NOTES)
-        if (deleted) {
-            if (notes.isEmpty()) return RecordState.ABSENT
-            return RecordState(true, entryData(Entry.UNKNOWN.toLong(), notes))
-        }
         val value = d?.get("value").asLong() ?: return null
         if (value == Entry.UNKNOWN.toLong()) {
-            // Live record with value UNKNOWN: same thing as a tombstone for Loop
+            // UNKNOWN: a tombstone unless it carries notes
             if (notes.isEmpty()) return RecordState.ABSENT
-            return RecordState(true, entryData(value, notes))
+            return RecordState(false, entryData(value, notes))
         }
         if (value < 0 || value > Int.MAX_VALUE) return null
         return RecordState(false, entryData(value, notes))

@@ -453,8 +453,31 @@ class SyncEngineTest {
         check(h, d(28), Entry.UNKNOWN, "felt sick")
         engine().sync()
         val rec = server.get("entry", "${h.uuid}/2026-11-28")!!
-        assertTrue(rec.deleted)
-        assertEquals("felt sick", rec.data.asMap()!!["notes"])
+        assertFalse(rec.deleted)
+        assertEquals(entryData(-1, "felt sick"), rec.data)
+        engine().sync()
+        assertTrue(lastChanges().isEmpty())
+    }
+
+    @Test
+    fun remoteUnknownWithNotesKeepsNotesLocally() {
+        val h = localHabit("Run")
+        check(h, d(28), Entry.YES_MANUAL)
+        engine().sync()
+        // portal clears the day but keeps a note
+        server.put("entry", "${h.uuid}/2026-11-28", now + 10, false, entryData(-1, "rest day"))
+        now += 1_000
+        engine().sync()
+        assertEquals(Entry(d(28), Entry.UNKNOWN, "rest day"), h.originalEntries.get(d(28)))
+        engine().sync()
+        assertTrue(lastChanges().isEmpty())
+        // and back to a plain tombstone
+        server.put("entry", "${h.uuid}/2026-11-28", now + 10, true, null)
+        now += 1_000
+        engine().sync()
+        assertEquals(Entry(d(28), Entry.UNKNOWN, ""), h.originalEntries.get(d(28)))
+        engine().sync()
+        assertTrue(lastChanges().isEmpty())
     }
 
     @Test

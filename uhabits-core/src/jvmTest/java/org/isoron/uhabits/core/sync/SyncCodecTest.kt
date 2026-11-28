@@ -74,6 +74,11 @@ class SyncCodecTest {
         assertEquals(yes, SyncCodec.entryStateFromData(false, mapOf("value" to 2L, "notes" to "n")))
         assertEquals(RecordState.ABSENT, SyncCodec.entryStateFromData(true, null))
         assertEquals(RecordState.ABSENT, SyncCodec.entryStateFromData(false, mapOf("value" to -1L)))
+        val unknownWithNotes = RecordState(false, """{"value":-1,"notes":"x"}""")
+        assertEquals(unknownWithNotes, SyncCodec.entryState(Entry(date, Entry.UNKNOWN, "x")))
+        assertEquals(unknownWithNotes, SyncCodec.entryStateFromData(false, mapOf("value" to -1L, "notes" to "x")))
+        assertEquals(Entry(date, Entry.UNKNOWN, "x"), SyncCodec.entryFromState(date, unknownWithNotes))
+        assertEquals(RecordState.ABSENT, SyncCodec.entryStateFromData(true, mapOf("value" to 2L, "notes" to "x")))
         assertEquals(Entry(date, 5200, ""), SyncCodec.entryFromState(date, RecordState(false, """{"value":5200,"notes":""}""")))
         assertEquals(Entry(date, Entry.UNKNOWN, ""), SyncCodec.entryFromState(date, RecordState.ABSENT))
     }
