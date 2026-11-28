@@ -19,6 +19,8 @@
 package org.isoron.uhabits.activities.settings
 
 import android.app.backup.BackupManager
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
@@ -31,6 +33,10 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -46,9 +52,12 @@ import org.isoron.uhabits.activities.habits.list.RESULT_EXPORT_DB
 import org.isoron.uhabits.activities.habits.list.RESULT_IMPORT_DATA
 import org.isoron.uhabits.activities.habits.list.RESULT_REPAIR_DB
 import org.isoron.uhabits.core.preferences.Preferences
+import org.isoron.uhabits.core.sync.PairingLink
 import org.isoron.uhabits.core.ui.NotificationTray
 import org.isoron.uhabits.notifications.AndroidNotificationTray.Companion.createAndroidNotificationChannel
 import org.isoron.uhabits.notifications.RingtoneManager
+import org.isoron.uhabits.sync.CloudPairActivity
+import org.isoron.uhabits.sync.CloudSync
 import org.isoron.uhabits.utils.StyledResources
 import org.isoron.uhabits.utils.applyBottomInset
 import org.isoron.uhabits.utils.startActivitySafely
@@ -60,6 +69,8 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
     private var ringtoneManager: RingtoneManager? = null
     private lateinit var prefs: Preferences
     private var widgetUpdater: WidgetUpdater? = null
+    private var cloudSync: CloudSync? = null
+    private val cloudListener = CloudSync.StatusListener { updateCloudPreferences() }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -90,6 +101,7 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
             prefs = appContext.component.preferences
             widgetUpdater = appContext.component.widgetUpdater
         }
+        cloudSync = HabitsApplication.cloudSync
         setResultOnPreferenceClick("importData", RESULT_IMPORT_DATA)
         setResultOnPreferenceClick("exportCSV", RESULT_EXPORT_CSV)
         setResultOnPreferenceClick("exportDB", RESULT_EXPORT_DB)
@@ -102,6 +114,7 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
     }
 
     override fun onPause() {
+        cloudSync?.removeListener(cloudListener)
         sharedPrefs!!.unregisterOnSharedPreferenceChangeListener(this)
         super.onPause()
     }
@@ -124,6 +137,18 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
         val key = preference.key ?: return false
         when (key) {
+            "cloudSyncNow" -> {
+                onCloudSyncNow()
+                return true
+            }
+            "cloudPasteLink" -> {
+                showPasteLinkDialog()
+                return true
+            }
+            "cloudDisconnect" -> {
+                confirmCloudDisconnect()
+                return true
+            }
             "reminderSound" -> {
                 showRingtonePicker()
                 return true
@@ -168,6 +193,101 @@ class SettingsFragment : PreferenceFragmentCompat(), OnSharedPreferenceChangeLis
         updatePublicBackupFolderSummary()
 
         findPreference("reminderSound").isVisible = false
+        cloudSync?.addListener(cloudListener)
+        updateCloudPreferences()
+    }
+
+    private fun updateCloudPreferences() {
+        if (!isAdded) return
+        val sync = cloudSync
+        val status = findPreference("cloudStatus") ?: return
+        val paired = sync?.isPaired == true
+        findPreference("cloudSyncNow")?.isVisible = paired
+        findPreference("cloudDisconnect")?.isVisible = paired
+        if (sync == null || !paired) {
+            status.summary = getString(R.string.cloud_status_not_paired)
+            return
+        }
+        val lines = mutableListOf(getString(R.string.cloud_status_paired, sync.host ?: ""))
+        if (sync.isRunning) lines.add(getString(R.string.cloud_status_syncing))
+        val last = sync.lastSuccessAt
+        lines.add(
+            if (last > 0) {
+                val flags = android.text.format.DateUtils.FORMAT_SHOW_DATE or
+                    android.text.format.DateUtils.FORMAT_SHOW_TIME or
+                    android.text.format.DateUtils.FORMAT_SHOW_YEAR
+                getString(
+                    R.string.cloud_status_last_sync,
+                    android.text.format.DateUtils.formatDateTime(requireContext(), last, flags)
+                )
+            } else {
+                getString(R.string.cloud_status_never)
+            }
+        )
+        sync.lastError?.let { lines.add(getString(R.string.cloud_status_last_error, it)) }
+        if (sync.pendingCount > 0) lines.add(getString(R.string.cloud_status_pending, sync.pendingCount))
+        status.summary = lines.joinToString("\n")
+    }
+
+    private fun onCloudSyncNow() {
+        val sync = cloudSync ?: return
+        val appContext = requireContext().applicationContext
+        Toast.makeText(appContext, R.string.cloud_status_syncing, Toast.LENGTH_SHORT).show()
+        sync.requestSync { ok ->
+            val text = if (ok) {
+                appContext.getString(R.string.cloud_sync_done)
+            } else {
+                appContext.getString(R.string.cloud_sync_failed, sync.lastError ?: "")
+            }
+            Toast.makeText(appContext, text, Toast.LENGTH_LONG).show()
+        }
+        updateCloudPreferences()
+    }
+
+    private fun showPasteLinkDialog() {
+        val sync = cloudSync ?: return
+        val ctx = requireContext()
+        val input = EditText(ctx)
+        input.hint = getString(R.string.cloud_paste_hint)
+        input.maxLines = 4
+        try {
+            val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = clipboard.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()
+            if (PairingLink.parse(clip) != null) input.setText(clip!!.trim())
+        } catch (e: Exception) {
+            Log.w("SettingsFragment", "could not read clipboard", e)
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val container = FrameLayout(ctx)
+        container.setPadding(pad, pad / 2, pad, 0)
+        container.addView(input)
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.cloud_paste_link)
+            .setView(container)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val link = PairingLink.parse(input.text.toString())
+                if (link == null) {
+                    Toast.makeText(ctx, R.string.cloud_invalid_link, Toast.LENGTH_LONG).show()
+                } else {
+                    CloudPairActivity.confirmPairing(ctx, sync, link)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmCloudDisconnect() {
+        val sync = cloudSync ?: return
+        val ctx = requireContext()
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.cloud_disconnect)
+            .setMessage(R.string.cloud_disconnect_confirm)
+            .setPositiveButton(R.string.cloud_disconnect) { _, _ ->
+                sync.disconnect()
+                Toast.makeText(ctx.applicationContext, R.string.cloud_disconnected_toast, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun updateWeekdayPreference() {

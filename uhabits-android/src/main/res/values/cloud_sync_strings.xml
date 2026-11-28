@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_sync">Cloud sync</string>
+    <string name="cloud_sync_status">Status</string>
+    <string name="cloud_status_not_paired">Not connected. On the web portal choose \"Connect phone\" and open the link on this phone, or use \"Paste connect link\" below.</string>
+    <string name="cloud_status_paired">Connected to %s</string>
+    <string name="cloud_status_last_sync">Last successful sync: %s</string>
+    <string name="cloud_status_never">Not synced yet</string>
+    <string name="cloud_status_last_error">Last error: %s</string>
+    <string name="cloud_status_syncing">Syncing…</string>
+    <string name="cloud_status_pending">%d local changes waiting to upload</string>
+    <string name="cloud_sync_now">Sync now</string>
+    <string name="cloud_disconnect">Disconnect</string>
+    <string name="cloud_disconnect_summary">Stop syncing this phone. Data on this phone is kept.</string>
+    <string name="cloud_disconnect_confirm">Disconnect cloud sync? Data on this phone is kept. To revoke this device completely, also remove it on the web portal.</string>
+    <string name="cloud_paste_link">Paste connect link</string>
+    <string name="cloud_paste_link_summary">Use a loophabits://pair link copied from the web portal</string>
+    <string name="cloud_paste_hint" translatable="false">loophabits://pair?api=…&amp;token=…</string>
+    <string name="cloud_invalid_link">This is not a valid connect link.</string>
+    <string name="cloud_pair_title">Connect cloud sync?</string>
+    <string name="cloud_pair_message">Server: %1$s\n\nHabits and check-ins on this phone will be merged with the cloud. When the same record exists on both sides, the cloud version is kept.</string>
+    <string name="cloud_pair_replace">This replaces the current connection (%s).</string>
+    <string name="cloud_connect">Connect</string>
+    <string name="cloud_connected_toast">Connected. Syncing…</string>
+    <string name="cloud_sync_done">Sync finished</string>
+    <string name="cloud_sync_failed">Sync failed: %s</string>
+    <string name="cloud_disconnected_toast">Cloud sync disconnected</string>
+    <string name="cloud_error_network">No network, or the server cannot be reached</string>
+    <string name="cloud_error_http">Server error (%d)</string>
+    <string name="cloud_error_apply">%d changes from the cloud could not be applied; will retry</string>
+</resources>

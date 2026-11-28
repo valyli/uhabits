@@ -144,6 +144,7 @@ class ListHabitsActivity : AppCompatActivity(), Preferences.Listener {
             restartWithFade(ListHabitsActivity::class.java)
         }
         parseIntents()
+        HabitsApplication.cloudSync?.onAppResumed()
         super.onResume()
     }
 

@@ -29,6 +29,7 @@ import org.isoron.uhabits.core.reminders.ReminderScheduler
 import org.isoron.uhabits.core.ui.NotificationTray
 import org.isoron.uhabits.inject.HabitsApplicationComponent
 import org.isoron.uhabits.inject.create
+import org.isoron.uhabits.sync.CloudSync
 import org.isoron.uhabits.utils.DatabaseUtils
 import org.isoron.uhabits.widgets.WidgetUpdater
 import java.io.File
@@ -91,6 +92,14 @@ class HabitsApplication : Application() {
             reminderScheduler.scheduleAll()
             widgetUpdater.updateWidgets()
         }
+
+        cloudSync = CloudSync(
+            context = context,
+            habitList = habitList,
+            modelFactory = component.modelFactory,
+            commandRunner = component.commandRunner,
+            db = component.db
+        ).apply { start() }
     }
 
     override fun onTerminate() {
@@ -105,6 +114,9 @@ class HabitsApplication : Application() {
 
     companion object {
         lateinit var component: HabitsApplicationComponent
+
+        /** Cloud sync; null only before the application is created. */
+        var cloudSync: CloudSync? = null
 
         fun isTestMode(): Boolean {
             return try {

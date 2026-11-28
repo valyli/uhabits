@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_sync">云同步</string>
+    <string name="cloud_sync_status">状态</string>
+    <string name="cloud_status_not_paired">未连接。在网页上点「连接手机」，在这台手机上打开生成的链接；或者用下面的「粘贴连接链接」。</string>
+    <string name="cloud_status_paired">已连接到 %s</string>
+    <string name="cloud_status_last_sync">上次成功同步：%s</string>
+    <string name="cloud_status_never">还没有同步成功过</string>
+    <string name="cloud_status_last_error">上次出错：%s</string>
+    <string name="cloud_status_syncing">正在同步…</string>
+    <string name="cloud_status_pending">%d 条本机改动待上传</string>
+    <string name="cloud_sync_now">立即同步</string>
+    <string name="cloud_disconnect">断开连接</string>
+    <string name="cloud_disconnect_summary">这台手机不再同步，手机上的数据保留不动</string>
+    <string name="cloud_disconnect_confirm">断开云同步？手机上的数据会保留。要彻底吊销这台设备，请同时在网页上删除它。</string>
+    <string name="cloud_paste_link">粘贴连接链接</string>
+    <string name="cloud_paste_link_summary">粘贴从网页复制的 loophabits://pair 链接</string>
+    <string name="cloud_invalid_link">这不是有效的连接链接。</string>
+    <string name="cloud_pair_title">连接云同步？</string>
+    <string name="cloud_pair_message">服务器：%1$s\n\n手机上的习惯和打卡会和云端合并；同一条记录两边都有时，以云端为准。</string>
+    <string name="cloud_pair_replace">这会替换当前的连接（%s）。</string>
+    <string name="cloud_connect">连接</string>
+    <string name="cloud_connected_toast">已连接，正在同步…</string>
+    <string name="cloud_sync_done">同步完成</string>
+    <string name="cloud_sync_failed">同步失败：%s</string>
+    <string name="cloud_disconnected_toast">已断开云同步</string>
+    <string name="cloud_error_network">网络不通，或连不上服务器</string>
+    <string name="cloud_error_http">服务器出错（%d）</string>
+    <string name="cloud_error_apply">有 %d 条云端改动没能应用，下次再试</string>
+</resources>

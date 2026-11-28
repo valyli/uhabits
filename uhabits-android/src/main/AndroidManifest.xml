@@ -18,6 +18,8 @@
   -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -80,6 +82,22 @@
                 android:value=".activities.habits.list.ListHabitsActivity" />
         </activity>
 
+        <!-- Cloud sync: loophabits://pair?api=...&token=... -->
+        <activity
+            android:name=".sync.CloudPairActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/CloudPairTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="pair"
+                    android:scheme="loophabits" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".activities.intro.IntroActivity"
             android:label=""
