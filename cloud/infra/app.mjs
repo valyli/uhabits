@@ -16,6 +16,8 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as events from 'aws-cdk-lib/aws-events';
+import * as targets from 'aws-cdk-lib/aws-events-targets';
 import { HttpApi, HttpMethod, CorsHttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
@@ -112,6 +114,7 @@ class LoopHabitsStack extends cdk.Stack {
       sortKey: { name: 'id', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      timeToLiveAttribute: 'expiresAt',   // AI 记录的对话日志 30 天后自动删
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
     table.addGlobalSecondaryIndex({
@@ -157,13 +160,18 @@ class LoopHabitsStack extends cdk.Stack {
       architecture: lambda.Architecture.ARM_64,
       handler: 'ai.handler',
       code: lambda.Code.fromAsset(path.join(root, '.build', 'ai')),
-      memorySize: 512,
+      memorySize: 2048,   // 加载 SDK 吃 CPU；512 MB 时冷启动第一句要多等十几秒
       timeout: cdk.Duration.seconds(29),
       environment: { TABLE: table.tableName, AI_REGION: 'us-east-1', AI_MODEL: 'anthropic.claude-opus-5-5', AI_FALLBACK_MODEL: 'anthropic.claude-opus-4-8', AI_DAILY_LIMIT: '300' },
       logGroup: new logs.LogGroup(this, 'AiLogs', { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: cdk.RemovalPolicy.DESTROY }),
     });
     table.grantReadWriteData(aiFn);
     aiFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['bedrock-mantle:CreateInference'], resources: ['*'] }));
+    // 保温：每 5 分钟叫醒一次（不调模型），免得用户的第一句话碰上冷启动（加载 SDK 要好几秒）
+    new events.Rule(this, 'AiWarm', {
+      schedule: events.Schedule.rate(cdk.Duration.minutes(5)),
+      targets: [new targets.LambdaFunction(aiFn, { event: events.RuleTargetInput.fromObject({ warmup: true }) })],
+    });
     const aiInt = new HttpLambdaIntegration('AiInt', aiFn);
     api.addRoutes({ path: '/ai/log', methods: [HttpMethod.POST], integration: aiInt, authorizer });
     api.addRoutes({ path: '/device/ai/log', methods: [HttpMethod.POST], integration: aiInt });   // App：设备令牌，Lambda 里校验

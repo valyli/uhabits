@@ -37,6 +37,15 @@ def client():
     return _client
 
 
+# 冷启动时就把 SDK 加载好（算在 Lambda 初始化里），不留给用户的第一句话
+if os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+    try:
+        client()
+        from anthropic import BetaFallbackState  # noqa: F401
+    except Exception as e:  # 初始化失败也别让函数起不来，请求时再试
+        print("WARN client init", type(e).__name__, str(e)[:200])
+
+
 SYSTEM = """你是 valyli 的习惯打卡助手（数据存在 Loop Habit Tracker 里）。用户用打字或手机语音输入告诉你他做了什么，语音转文字可能有错字、口语、没有标点。你的任务是把这些话对应到他已有的习惯上，生成打卡记录；信息不够时问一个简短的问题。
 
 规则：
@@ -48,7 +57,14 @@ SYSTEM = """你是 valyli 的习惯打卡助手（数据存在 Loop Habit Tracke
 - 只有在确实没法正确记录时才问（action="ask"）：不知道是哪个习惯、数值习惯缺数量、日期说不清。只问一个问题，message 就是这个问题，items 留空。用户回答后结合前面的对话一起记。
 - 没有可记的内容（闲聊、问候）→ action="none"，message 简短回应一句。
 - action="record" 时，message 用一句话说你准备怎么记，不寒暄、不夸奖。
-- habitKey 必须是给你的习惯列表里的 key，或者 "new:<下标>"。"""
+- habitKey 必须是给你的习惯列表里的 key，或者 "new:<下标>"。
+
+配合用户，别较真：
+- 能合理推断就直接记，不要为了确认而追问。用户的说法和习惯名不完全一致时，按用户的意思记，把实际情况写进 notes。例如习惯是"23:30 前收工"，用户说"23:33 收工了"，就记 yes，notes 写"23:33 收工"；用户明确说"今天没按时收工"才记 no。
+- 过了零点到凌晨 4 点之间，用户说的"今天""今晚""刚才"，通常指的是前一天（还没睡觉的那一天），按前一天记，message 里写明日期。
+- 用户纠正刚才或之前的记录（"不对，是 2 小时""昨天那条记错了"），就按新说法重新给出那一天的记录（会覆盖原来的值），notes 写新的。
+- 用户问自己的记录情况（"这周跑了几次""昨天记了什么"），根据"最近的打卡记录"回答，action="none"，message 就是答案，简短准确；记录里没有的不要编。
+- 用户说到"已归档的习惯"里的事，告诉他这个习惯已归档、在列表里取消归档才能记，不要追问别的。"""
 
 SCHEMA = {
     "type": "object",
@@ -140,6 +156,48 @@ def body_of(event):
     return data
 
 
+def load_recent(owner, habits_all, today, days=14):
+    """最近 days 天的打卡，给模型当上下文（回答问题、处理更正）。"""
+    names = {k: v for k, v in habits_all.items()}
+    items, kw = [], {"KeyConditionExpression": Key("owner").eq(owner) & Key("id").begins_with("r#entry#")}
+    while True:
+        r = TABLE.query(**kw)
+        items += r["Items"]
+        if "LastEvaluatedKey" not in r:
+            break
+        kw["ExclusiveStartKey"] = r["LastEvaluatedKey"]
+    since = (today - dt.timedelta(days=days)).isoformat()
+    rows = []
+    for it in items:
+        if it.get("deleted") or not it.get("data"):
+            continue
+        u, d = it["key"].split("/")
+        if d < since or d > today.isoformat() or u not in names:
+            continue
+        h = names[u]
+        v = json.loads(it["data"])
+        val = v.get("value", -1)
+        if h.get("type") == 1:
+            txt = f"{val / 1000:g} {h.get('unit', '')}".strip() if val >= 0 and val != 3 else ("跳过" if val == 3 else "")
+        else:
+            txt = {2: "完成", 1: "自动完成", 0: "没做", 3: "跳过"}.get(val, "")
+        if not txt and not v.get("notes"):
+            continue
+        rows.append(f"{d} {h.get('name', '')}：{txt}" + (f"（{v['notes'][:80]}）" if v.get("notes") else ""))
+    return sorted(rows)
+
+
+def load_habits_all(owner):
+    items, kw = [], {"KeyConditionExpression": Key("owner").eq(owner) & Key("id").begins_with("r#habit#")}
+    while True:
+        r = TABLE.query(**kw)
+        items += r["Items"]
+        if "LastEvaluatedKey" not in r:
+            break
+        kw["ExclusiveStartKey"] = r["LastEvaluatedKey"]
+    return {it["key"]: json.loads(it["data"]) for it in items if not it.get("deleted") and it.get("data")}
+
+
 def load_habits(owner):
     items, kw = [], {"KeyConditionExpression": Key("owner").eq(owner) & Key("id").begins_with("r#habit#")}
     while True:
@@ -198,10 +256,14 @@ def clean_history(h):
     return alt
 
 
-def call_model(habits, today, history, text):
+def call_model(habits, today, history, text, now=None, recent=None, archived=None):
     from anthropic import BetaFallbackState
-    context = (f"今天是 {today.isoformat()}（周{WEEKDAYS[today.weekday()]}，北京时间）。\n"
-               f"用户的习惯（JSON）：\n{json.dumps(habits, ensure_ascii=False)}")
+    now = now or (dt.datetime.utcnow() + dt.timedelta(hours=8))
+    context = (f"现在是北京时间 {now.strftime('%Y-%m-%d %H:%M')}（周{WEEKDAYS[now.weekday()]}）；"
+               f"用户界面上的「今天」是 {today.isoformat()}（周{WEEKDAYS[today.weekday()]}）。\n"
+               f"用户的习惯（JSON）：\n{json.dumps(habits, ensure_ascii=False)}\n"
+               f"已归档的习惯（不能记）：{'、'.join(archived) if archived else '无'}\n"
+               f"最近的打卡记录：\n" + ("\n".join(recent) if recent else "（没有）"))
     messages = [{"role": "user", "content": context + "\n\n下面是对话。"}, {"role": "assistant", "content": "好的。"}]
     messages += history + [{"role": "user", "content": text}]
     state = BetaFallbackState()
@@ -256,7 +318,28 @@ def validate(out, habits, today):
     return out
 
 
+LOG_DAYS = int(os.environ.get("AI_LOG_DAYS", "30"))
+
+
+def log_turn(owner, event, text, history, out, ms):
+    """把这一轮对话存 LOG_DAYS 天（DynamoDB TTL 到期自动删），用来复盘 AI 哪里不配合。AI_LOG_DAYS=0 关闭。"""
+    if LOG_DAYS <= 0:
+        return
+    try:
+        now = time.time()
+        TABLE.put_item(Item={
+            "owner": owner, "id": f"ailog#{int(now * 1000)}#{os.urandom(3).hex()}",
+            "src": "app" if event.get("routeKey") == "POST /device/ai/log" else "web",
+            "text": text, "history": json.dumps(history, ensure_ascii=False)[:8000],
+            "out": json.dumps(out, ensure_ascii=False)[:8000], "ms": ms,
+            "expiresAt": int(now + LOG_DAYS * 86400)})
+    except Exception as e:
+        print("WARN log_turn", type(e).__name__, str(e)[:200])
+
+
 def handler(event, context=None):
+    if event.get("warmup"):   # 定时保温，什么都不做
+        return {"ok": True}
     try:
         owner = owner_of(event)
         body = body_of(event)
@@ -269,11 +352,18 @@ def handler(event, context=None):
             today = (dt.datetime.utcnow() + dt.timedelta(hours=8)).date()
         check_quota(owner, today.isoformat())
         habits = load_habits(owner)
+        all_h = load_habits_all(owner)
+        archived = [h.get("name", "") for h in all_h.values() if h.get("archived")]
+        now = dt.datetime.utcnow() + dt.timedelta(hours=8)
+        recent = load_recent(owner, all_h, max(today, now.date()))
+        history = clean_history(body.get("history"))
         t = time.time()
-        out, r = call_model(habits, today, clean_history(body.get("history")), text.strip())
-        out = validate(out, habits, today)
-        print(json.dumps({"ms": int((time.time() - t) * 1000), "model": r.model, "in": r.usage.input_tokens,
+        out, r = call_model(habits, today, history, text.strip(), now=now, recent=recent, archived=archived)
+        out = validate(out, habits, max(today, now.date()))
+        ms = int((time.time() - t) * 1000)
+        print(json.dumps({"ms": ms, "model": r.model, "in": r.usage.input_tokens,
                           "out": r.usage.output_tokens, "action": out["action"], "n": len(out["items"])}))
+        log_turn(owner, event, text.strip(), history, out, ms)
         return resp(200, out)
     except BadRequest as e:
         return resp(400, {"error": str(e)})
